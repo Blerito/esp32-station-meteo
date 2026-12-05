@@ -266,8 +266,8 @@ $('b-envoyer').addEventListener('click', () => {
 
 connecter();
 setTimeout(() => { if (!derniereReception) demarrerSimulation(); }, 8000);
-setInterval(() => {   // station silencieuse depuis 15 s
-  if (!simulation && derniereReception && Date.now() - derniereReception > 15000) {
+setInterval(() => {   // station silencieuse depuis 45 s
+  if (!simulation && derniereReception && Date.now() - derniereReception > 45000) {
     $('dot-station').className = 'dot warn'; $('txt-station').textContent = 'Station : silencieuse';
   }
 }, 3000);

@@ -206,6 +206,8 @@ void setup() {
   }
   connecterWifi();
   mqtt.setServer(MQTT_BROKER, MQTT_PORT);
+  mqtt.setKeepAlive(90);       // tolère un simulateur plus lent que le temps réel
+  mqtt.setBufferSize(512);
   mqtt.setCallback(recevoirCommande);
 }
 
