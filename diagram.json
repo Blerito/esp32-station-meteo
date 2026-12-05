@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "author": "Blerito",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "wokwi-esp32-devkit-v1", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "board-ssd1306", "id": "oled", "top": -105.6, "left": 211.4, "attrs": { "i2cAddress": "0x3c" } },
+    { "type": "wokwi-dht22", "id": "dht", "top": -114.9, "left": -130.2, "attrs": { "temperature": "24.5", "humidity": "48" } },
+    { "type": "wokwi-photoresistor-sensor", "id": "ldr", "top": 214.4, "left": -220, "attrs": {} },
+    { "type": "wokwi-pushbutton", "id": "btn", "top": 150, "left": 230, "attrs": { "color": "blue", "label": "Page" } },
+    { "type": "wokwi-rgb-led", "id": "rgb", "top": -110, "left": 90, "attrs": { "common": "cathode" } },
+    { "type": "wokwi-resistor", "id": "r1", "top": -30, "left": 60, "rotate": 90, "attrs": { "value": "220" } },
+    { "type": "wokwi-resistor", "id": "r2", "top": -30, "left": 85, "rotate": 90, "attrs": { "value": "220" } },
+    { "type": "wokwi-resistor", "id": "r3", "top": -30, "left": 120, "rotate": 90, "attrs": { "value": "220" } },
+    { "type": "wokwi-buzzer", "id": "bz", "top": 240, "left": 120, "attrs": { "volume": "0.2" } }
+  ],
+  "connections": [
+    [ "esp:TX0", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX0", "$serialMonitor:TX", "", [] ],
+
+    [ "oled:VCC", "esp:3V3", "red", [] ],
+    [ "oled:GND", "esp:GND.1", "black", [] ],
+    [ "oled:SDA", "esp:D21", "blue", [] ],
+    [ "oled:SCL", "esp:D22", "purple", [] ],
+
+    [ "dht:VCC", "esp:3V3", "red", [] ],
+    [ "dht:GND", "esp:GND.2", "black", [] ],
+    [ "dht:SDA", "esp:D15", "green", [] ],
+
+    [ "ldr:VCC", "esp:3V3", "red", [] ],
+    [ "ldr:GND", "esp:GND.2", "black", [] ],
+    [ "ldr:AO", "esp:D34", "orange", [] ],
+
+    [ "btn:1.l", "esp:D4", "blue", [] ],
+    [ "btn:2.l", "esp:GND.1", "black", [] ],
+
+    [ "esp:D25", "r1:1", "red", [] ],
+    [ "r1:2", "rgb:R", "red", [] ],
+    [ "esp:D26", "r2:1", "green", [] ],
+    [ "r2:2", "rgb:G", "green", [] ],
+    [ "esp:D27", "r3:1", "blue", [] ],
+    [ "r3:2", "rgb:B", "blue", [] ],
+    [ "rgb:COM", "esp:GND.2", "black", [] ],
+
+    [ "bz:1", "esp:GND.1", "black", [] ],
+    [ "bz:2", "esp:D13", "orange", [] ]
+  ],
+  "dependencies": {}
+}

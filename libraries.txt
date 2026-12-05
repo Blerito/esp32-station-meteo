@@ -1,0 +1,6 @@
+# Bibliothèques Arduino utilisées (installées automatiquement par Wokwi)
+DHT sensor library for ESPx
+Adafruit SSD1306
+Adafruit GFX Library
+PubSubClient
+ArduinoJson
