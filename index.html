@@ -100,7 +100,7 @@
     <div class="card">
       <h2>Commandes à distance</h2>
       <div class="ctrl">
-        <label>Seuil d'alerte température : <output id="o-seuil">30</output> °C
+        <label><span>Seuil d'alerte température : <output id="o-seuil">30</output> °C</span>
           <input type="range" id="i-seuil" min="15" max="45" step="0.5" value="30">
         </label>
         <div class="switch"><span style="color:var(--muted);font-size:.88rem">Buzzer silencieux</span><input type="checkbox" id="i-silence"></div>
@@ -178,11 +178,11 @@ function dessiner() {
   const x = (t) => pad.l + (t - debut) / (fin - debut) * (W - pad.l - pad.r);
   ctx.font = '11px Segoe UI, sans-serif';
   ctx.strokeStyle = '#22304d'; ctx.fillStyle = '#8ea0c4'; ctx.lineWidth = 1;
-  for (let i = 0; i <= 4; i++) {
-    const y = pad.t + i * (H - pad.t - pad.b) / 4;
+  for (let i = 0; i <= 5; i++) {
+    const y = pad.t + i * (H - pad.t - pad.b) / 5;
     ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
-    ctx.textAlign = 'right'; ctx.fillText((50 - i * 12.5).toFixed(0) + '°', pad.l - 6, y + 4);
-    ctx.textAlign = 'left'; ctx.fillText((100 - i * 25) + '%', W - pad.r + 6, y + 4);
+    ctx.textAlign = 'right'; ctx.fillText((40 - i * 10) + '°', pad.l - 6, y + 4);
+    ctx.textAlign = 'left'; ctx.fillText((100 - i * 20) + '%', W - pad.r + 6, y + 4);
   }
   for (let m = 0; m <= 5; m++) { ctx.textAlign = 'center'; ctx.fillText(m === 5 ? 'maintenant' : `-${5 - m} min`, x(debut + m * 60000), H - 4); }
   const courbe = (cle, min, max, couleur) => {
@@ -197,7 +197,7 @@ function dessiner() {
     ctx.fillStyle = g; ctx.fill();
   };
   courbe('humidite', 0, 100, '#4cc9f0');
-  courbe('temperature', 0, 50, '#ff7b6b');
+  courbe('temperature', -10, 40, '#ff7b6b');
 }
 addEventListener('resize', dessiner);
 
