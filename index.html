@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Station météo ESP32 · Tableau de bord</title>
+<meta name="description" content="Tableau de bord en temps réel d'une station météo ESP32 (DHT22, photorésistance, OLED) reliée par MQTT. Projet de démonstration de Blerito.">
+<style>
+  :root { --bg:#0b1220; --card:#121b2e; --line:#22304d; --text:#e8eefc; --muted:#8ea0c4; --accent:#4cc9f0; --ok:#3ddc97; --warn:#ffb020; --bad:#ff5d73; --radius:16px; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family: Inter, "Segoe UI", system-ui, sans-serif; background: radial-gradient(1200px 600px at 10% -10%, #15254a 0%, transparent 60%), var(--bg); color:var(--text); min-height:100vh; }
+  .wrap { width:min(1180px, 94%); margin:0 auto; padding:28px 0 48px; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:26px; }
+  h1 { font-size:1.6rem; letter-spacing:-.01em; }
+  h1 small { display:block; font-size:.85rem; font-weight:400; color:var(--muted); margin-top:4px; }
+  .status { display:flex; gap:10px; flex-wrap:wrap; }
+  .pill { display:inline-flex; align-items:center; gap:8px; padding:8px 14px; border-radius:999px; background:var(--card); border:1px solid var(--line); font-size:.85rem; color:var(--muted); }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--muted); }
+  .dot.ok { background:var(--ok); box-shadow:0 0 10px var(--ok); }
+  .dot.warn { background:var(--warn); }
+  .dot.bad { background:var(--bad); }
+  .grid { display:grid; grid-template-columns:repeat(4, 1fr); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:20px; }
+  .metric .label { color:var(--muted); font-size:.85rem; display:flex; justify-content:space-between; }
+  .metric .value { font-size:2.4rem; font-weight:700; margin:10px 0 4px; font-variant-numeric:tabular-nums; }
+  .metric .value small { font-size:1rem; color:var(--muted); font-weight:500; margin-left:4px; }
+  .metric .sub { font-size:.82rem; color:var(--muted); }
+  .metric.alert { border-color:var(--bad); box-shadow:0 0 0 1px var(--bad) inset, 0 10px 30px rgba(255,93,115,.15); }
+  .bar { height:6px; background:#1b2640; border-radius:99px; overflow:hidden; margin-top:12px; }
+  .bar i { display:block; height:100%; width:0; background:var(--accent); border-radius:99px; transition:width .5s; }
+  .row { display:grid; grid-template-columns:2fr 1fr; gap:16px; margin-top:16px; }
+  .card h2 { font-size:1rem; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; }
+  .legend { display:flex; gap:14px; font-size:.8rem; color:var(--muted); font-weight:400; }
+  .legend span::before { content:""; display:inline-block; width:10px; height:3px; border-radius:2px; margin-right:6px; vertical-align:middle; background:var(--c); }
+  canvas { width:100%; height:260px; display:block; }
+  .ctrl { display:grid; gap:18px; }
+  .ctrl label { display:grid; gap:8px; font-size:.88rem; color:var(--muted); }
+  .ctrl output { color:var(--text); font-weight:600; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  .switch { display:flex; justify-content:space-between; align-items:center; }
+  .switch input { width:42px; height:22px; accent-color:var(--accent); }
+  button { font:inherit; font-weight:600; border:0; border-radius:10px; padding:11px 16px; background:var(--accent); color:#06202b; cursor:pointer; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .log { margin-top:16px; font-family: Consolas, ui-monospace, monospace; font-size:.8rem; color:var(--muted); max-height:180px; overflow:auto; line-height:1.6; }
+  .log b { color:var(--accent); font-weight:500; }
+  .banner { margin-bottom:18px; padding:12px 16px; border-radius:12px; background:rgba(255,176,32,.1); border:1px solid rgba(255,176,32,.35); color:#ffd590; font-size:.88rem; display:none; }
+  .banner.show { display:block; }
+  footer { margin-top:28px; color:var(--muted); font-size:.82rem; text-align:center; }
+  footer a { color:var(--text); }
+  @media (max-width:900px) { .grid { grid-template-columns:1fr 1fr; } .row { grid-template-columns:1fr; } }
+  @media (max-width:520px) { .grid { grid-template-columns:1fr; } .metric .value { font-size:2rem; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Station météo ESP32<small>Mesures en temps réel via MQTT · capteurs DHT22 et photorésistance</small></h1>
+    <div class="status">
+      <span class="pill"><span class="dot" id="dot-broker"></span><span id="txt-broker">Serveur MQTT…</span></span>
+      <span class="pill"><span class="dot" id="dot-station"></span><span id="txt-station">Station : en attente</span></span>
+    </div>
+  </header>
+
+  <div class="banner" id="banner">Aucune donnée reçue de la station : affichage de <strong>données simulées</strong>. Lancez la simulation Wokwi (lien en bas de page) pour voir les vraies mesures de l'ESP32.</div>
+
+  <section class="grid">
+    <div class="card metric" id="card-temp">
+      <div class="label"><span>🌡️ Température</span><span id="trend-temp"></span></div>
+      <div class="value"><span id="v-temp">--</span><small>°C</small></div>
+      <div class="sub">Seuil d'alerte : <span id="v-seuil">--</span> °C</div>
+      <div class="bar"><i id="bar-temp"></i></div>
+    </div>
+    <div class="card metric">
+      <div class="label"><span>💧 Humidité</span><span id="trend-hum"></span></div>
+      <div class="value"><span id="v-hum">--</span><small>%</small></div>
+      <div class="sub" id="v-confort">Confort : --</div>
+      <div class="bar"><i id="bar-hum"></i></div>
+    </div>
+    <div class="card metric">
+      <div class="label"><span>☀️ Luminosité</span></div>
+      <div class="value"><span id="v-lux">--</span><small>lux</small></div>
+      <div class="sub" id="v-jour">--</div>
+      <div class="bar"><i id="bar-lux"></i></div>
+    </div>
+    <div class="card metric">
+      <div class="label"><span>📡 Station</span></div>
+      <div class="value"><span id="v-msg">0</span><small>messages</small></div>
+      <div class="sub">En marche depuis <span id="v-uptime">--</span></div>
+      <div class="sub">Dernière mesure : <span id="v-last">--</span></div>
+    </div>
+  </section>
+
+  <section class="row">
+    <div class="card">
+      <h2>Historique (5 dernières minutes)
+        <span class="legend"><span style="--c:#ff7b6b">Température</span><span style="--c:#4cc9f0">Humidité</span></span>
+      </h2>
+      <canvas id="chart"></canvas>
+    </div>
+    <div class="card">
+      <h2>Commandes à distance</h2>
+      <div class="ctrl">
+        <label>Seuil d'alerte température : <output id="o-seuil">30</output> °C
+          <input type="range" id="i-seuil" min="15" max="45" step="0.5" value="30">
+        </label>
+        <div class="switch"><span style="color:var(--muted);font-size:.88rem">Buzzer silencieux</span><input type="checkbox" id="i-silence"></div>
+        <button id="b-envoyer">Envoyer à la station</button>
+      </div>
+      <div class="log" id="log"></div>
+    </div>
+  </section>
+
+  <footer>
+    Projet de démonstration conçu par <a href="https://blerito.github.io/portfolio/">Blerito</a> ·
+    <a href="https://github.com/Blerito/esp32-station-meteo">Code source</a> ·
+    Données publiques sur broker.hivemq.com (serveur MQTT de test)
+  </footer>
+</div>
+
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+const BASE = 'blerito/station-meteo/demo/';
+const $ = (id) => document.getElementById(id);
+const historique = [];            // { t, temperature, humidite }
+let messages = 0, derniereReception = 0, simulation = null, client = null;
+
+function log(texte) {
+  const l = $('log');
+  const h = new Date().toLocaleTimeString('fr-FR');
+  l.insertAdjacentHTML('afterbegin', `<div><b>${h}</b> ${texte}</div>`);
+  while (l.children.length > 40) l.lastChild.remove();
+}
+function duree(s) {
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
+  return h ? `${h} h ${m} min` : m ? `${m} min ${sec} s` : `${sec} s`;
+}
+function tendance(cle) {
+  if (historique.length < 6) return '';
+  const a = historique[historique.length - 6][cle], b = historique[historique.length - 1][cle];
+  return b - a > 0.3 ? '↗' : a - b > 0.3 ? '↘' : '→';
+}
+
+function afficher(d, simule = false) {
+  messages++;
+  derniereReception = Date.now();
+  historique.push({ t: Date.now(), temperature: d.temperature, humidite: d.humidite });
+  while (historique.length && historique[0].t < Date.now() - 5 * 60 * 1000) historique.shift();
+
+  $('v-temp').textContent = d.temperature.toFixed(1);
+  $('v-hum').textContent = Math.round(d.humidite);
+  $('v-lux').textContent = Math.round(d.lux).toLocaleString('fr-FR');
+  $('v-seuil').textContent = d.seuil;
+  $('v-msg').textContent = messages;
+  $('v-uptime').textContent = duree(d.uptime);
+  $('v-last').textContent = new Date().toLocaleTimeString('fr-FR');
+  $('trend-temp').textContent = tendance('temperature');
+  $('trend-hum').textContent = tendance('humidite');
+  $('v-confort').textContent = 'Confort : ' + (d.humidite < 30 ? 'air sec' : d.humidite > 65 ? 'air humide' : 'bon');
+  $('v-jour').textContent = d.lux < 10 ? 'Nuit' : d.lux < 500 ? 'Intérieur / pénombre' : d.lux < 10000 ? 'Lumière du jour' : 'Plein soleil';
+  $('bar-temp').style.width = Math.min(100, Math.max(0, (d.temperature + 10) / 60 * 100)) + '%';
+  $('bar-temp').style.background = d.alerte ? 'var(--bad)' : '#ff7b6b';
+  $('bar-hum').style.width = Math.min(100, d.humidite) + '%';
+  $('bar-lux').style.width = Math.min(100, Math.log10(d.lux + 1) / 5 * 100) + '%';
+  $('bar-lux').style.background = 'var(--warn)';
+  $('card-temp').classList.toggle('alert', !!d.alerte);
+  if (!simule) { $('i-seuil').value = d.seuil; $('o-seuil').textContent = d.seuil; $('i-silence').checked = !!d.silencieux; }
+  dessiner();
+}
+
+// ---------- Graphique (canvas, sans bibliothèque) ----------
+function dessiner() {
+  const c = $('chart'), ctx = c.getContext('2d'), dpr = devicePixelRatio || 1;
+  const W = c.clientWidth, H = c.clientHeight;
+  c.width = W * dpr; c.height = H * dpr; ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, W, H);
+  const pad = { l: 36, r: 36, t: 10, b: 22 };
+  const fin = Date.now(), debut = fin - 5 * 60 * 1000;
+  const x = (t) => pad.l + (t - debut) / (fin - debut) * (W - pad.l - pad.r);
+  ctx.font = '11px Segoe UI, sans-serif';
+  ctx.strokeStyle = '#22304d'; ctx.fillStyle = '#8ea0c4'; ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = pad.t + i * (H - pad.t - pad.b) / 4;
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
+    ctx.textAlign = 'right'; ctx.fillText((50 - i * 12.5).toFixed(0) + '°', pad.l - 6, y + 4);
+    ctx.textAlign = 'left'; ctx.fillText((100 - i * 25) + '%', W - pad.r + 6, y + 4);
+  }
+  for (let m = 0; m <= 5; m++) { ctx.textAlign = 'center'; ctx.fillText(m === 5 ? 'maintenant' : `-${5 - m} min`, x(debut + m * 60000), H - 4); }
+  const courbe = (cle, min, max, couleur) => {
+    if (historique.length < 2) return;
+    const y = (v) => pad.t + (1 - (v - min) / (max - min)) * (H - pad.t - pad.b);
+    ctx.beginPath();
+    historique.forEach((p, i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, x(p.t), y(p[cle])));
+    ctx.strokeStyle = couleur; ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.stroke();
+    const g = ctx.createLinearGradient(0, pad.t, 0, H - pad.b);
+    g.addColorStop(0, couleur + '33'); g.addColorStop(1, couleur + '00');
+    ctx.lineTo(x(historique.at(-1).t), H - pad.b); ctx.lineTo(x(historique[0].t), H - pad.b); ctx.closePath();
+    ctx.fillStyle = g; ctx.fill();
+  };
+  courbe('humidite', 0, 100, '#4cc9f0');
+  courbe('temperature', 0, 50, '#ff7b6b');
+}
+addEventListener('resize', dessiner);
+
+// ---------- Données simulées si la station n'émet pas ----------
+function demarrerSimulation() {
+  if (simulation) return;
+  $('banner').classList.add('show');
+  log('Aucune station détectée : données simulées.');
+  let t = 23.5, h = 47, debut = Date.now();
+  for (let i = 60; i > 0; i--) {   // remplit l'historique pour que le graphique ne soit pas vide
+    t += (Math.random() - .5) * .3; h += (Math.random() - .5) * .6;
+    historique.push({ t: Date.now() - i * 5000, temperature: t, humidite: h });
+  }
+  simulation = setInterval(() => {
+    t = Math.max(15, Math.min(34, t + (Math.random() - .48) * .35));
+    h = Math.max(25, Math.min(75, h + (Math.random() - .5) * .8));
+    const seuil = +$('i-seuil').value;
+    afficher({ temperature: t, humidite: h, lux: 420 + Math.random() * 40, seuil, alerte: t >= seuil, uptime: Math.round((Date.now() - debut) / 1000) }, true);
+  }, 2000);
+}
+function arreterSimulation() {
+  if (!simulation) return;
+  clearInterval(simulation); simulation = null; historique.length = 0; messages = 0;
+  $('banner').classList.remove('show');
+  log('Station détectée : affichage des vraies mesures.');
+}
+
+// ---------- MQTT ----------
+function connecter() {
+  if (!window.mqtt) { log('Bibliothèque MQTT indisponible.'); demarrerSimulation(); return; }
+  client = mqtt.connect('wss://broker.hivemq.com:8884/mqtt', { clientId: 'tableau-' + Math.random().toString(16).slice(2, 10), reconnectPeriod: 4000 });
+  client.on('connect', () => {
+    $('dot-broker').className = 'dot ok'; $('txt-broker').textContent = 'Serveur MQTT connecté';
+    client.subscribe([BASE + 'mesures', BASE + 'etat']);
+    log('Connecté au serveur MQTT.');
+  });
+  client.on('close', () => { $('dot-broker').className = 'dot bad'; $('txt-broker').textContent = 'Serveur MQTT déconnecté'; });
+  client.on('message', (topic, contenu) => {
+    const texte = contenu.toString();
+    if (topic.endsWith('etat')) {
+      const enLigne = texte === 'en-ligne';
+      $('dot-station').className = 'dot ' + (enLigne ? 'ok' : 'warn');
+      $('txt-station').textContent = 'Station : ' + (enLigne ? 'en ligne' : 'hors ligne');
+      return;
+    }
+    try {
+      const d = JSON.parse(texte);
+      if (typeof d.temperature !== 'number') return;
+      arreterSimulation();
+      $('dot-station').className = 'dot ok'; $('txt-station').textContent = 'Station : en ligne';
+      afficher(d);
+    } catch { /* message invalide ignoré */ }
+  });
+}
+
+$('i-seuil').addEventListener('input', (e) => { $('o-seuil').textContent = e.target.value; });
+$('b-envoyer').addEventListener('click', () => {
+  const commande = { seuil: +$('i-seuil').value, silencieux: $('i-silence').checked };
+  if (client && client.connected && !simulation) {
+    client.publish(BASE + 'commandes', JSON.stringify(commande));
+    log(`Commande envoyée : seuil ${commande.seuil} °C, buzzer ${commande.silencieux ? 'coupé' : 'actif'}.`);
+  } else {
+    log(`(Simulation) seuil réglé à ${commande.seuil} °C.`);
+  }
+});
+
+connecter();
+setTimeout(() => { if (!derniereReception) demarrerSimulation(); }, 8000);
+setInterval(() => {   // station silencieuse depuis 15 s
+  if (!simulation && derniereReception && Date.now() - derniereReception > 15000) {
+    $('dot-station').className = 'dot warn'; $('txt-station').textContent = 'Station : silencieuse';
+  }
+}, 3000);
+dessiner();
+</script>
+</body>
+</html>
